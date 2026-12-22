@@ -1,24 +1,17 @@
 
-name: StreamPlay Debug APK
+name: StreamPlay Android TV APK
 
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
+    branches: [ main ]
 
 permissions:
   contents: read
 
 jobs:
   build:
-    name: Build StreamPlay APK
     runs-on: ubuntu-latest
-
-    env:
-      ANDROID_HOME: /usr/local/lib/android/sdk
-      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -29,224 +22,65 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Verify Android SDK and approved UI
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          echo "ANDROID_HOME=$ANDROID_HOME"
-
-          test -d "$ANDROID_HOME/platforms/android-34" || {
-            echo "::error::Android SDK Platform 34 is not preinstalled."
-            exit 1
-          }
-
-          test -d "$ANDROID_HOME/build-tools/34.0.0" || {
-            echo "::error::Android Build Tools 34.0.0 are not preinstalled."
-            exit 1
-          }
-
-          test -s "streamplay-ui.html" || {
-            echo "::error::streamplay-ui.html is missing or empty."
-            exit 1
-          }
-
-          mkdir -p app/src/main/assets
-          cp streamplay-ui.html app/src/main/assets/streamplay-ui.html
-
-          printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
-
-          echo "Approved UI copied successfully."
-
-      - name: Generate Android TV project files
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          mkdir -p app/src/main/java/com/streamplay/tv
-          mkdir -p app/src/main/res/values
-
-          cat <<'GRADLE' > settings.gradle
-          pluginManagement {
-              repositories {
-                  google()
-                  mavenCentral()
-                  gradlePluginPortal()
-              }
-          }
-
-          dependencyResolutionManagement {
-              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-              repositories {
-                  google()
-                  mavenCentral()
-              }
-          }
-
-          rootProject.name = "StreamPlay"
-          include ':app'
-          GRADLE
-
-          cat <<'GRADLE' > build.gradle
-          plugins {
-              id 'com.android.application' version '8.2.2' apply false
-              id 'org.jetbrains.kotlin.android' version '1.9.22' apply false
-          }
-          GRADLE
-
-          cat <<'GRADLE' > app/build.gradle
-          plugins {
-              id 'com.android.application'
-              id 'org.jetbrains.kotlin.android'
-          }
-
-          android {
-              namespace 'com.streamplay.tv'
-              compileSdk 34
-
-              defaultConfig {
-                  applicationId "com.streamplay.tv"
-                  minSdk 21
-                  targetSdk 28
-                  versionCode 1
-                  versionName "1.0"
-              }
-
-              compileOptions {
-                  sourceCompatibility JavaVersion.VERSION_17
-                  targetCompatibility JavaVersion.VERSION_17
-              }
-
-              kotlinOptions {
-                  jvmTarget = '17'
-              }
-          }
-
-          dependencies {
-              implementation 'androidx.core:core-ktx:1.12.0'
-              implementation 'androidx.appcompat:appcompat:1.6.1'
-          }
-          GRADLE
-
-          cat <<'XML' > app/src/main/res/values/styles.xml
-          <resources>
-              <style name="Theme.StreamPlay" parent="Theme.AppCompat.NoActionBar">
-                  <item name="android:windowBackground">#070913</item>
-                  <item name="android:statusBarColor">#070913</item>
-                  <item name="android:navigationBarColor">#070913</item>
-              </style>
-          </resources>
-          XML
-
-          cat <<'XML' > app/src/main/AndroidManifest.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-
-              <uses-permission android:name="android.permission.INTERNET" />
-              <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-
-              <uses-feature
-                  android:name="android.software.leanback"
-                  android:required="false" />
-
-              <uses-feature
-                  android:name="android.hardware.touchscreen"
-                  android:required="false" />
-
-              <application
-                  android:allowBackup="true"
-                  android:label="streamplay"
-                  android:theme="@style/Theme.StreamPlay"
-                  android:usesCleartextTraffic="true"
-                  android:hardwareAccelerated="true">
-
-                  <activity
-                      android:name=".MainActivity"
-                      android:exported="true"
-                      android:screenOrientation="sensorLandscape"
-                      android:configChanges="orientation|screenSize|keyboardHidden">
-
-                      <intent-filter>
-                          <action android:name="android.intent.action.MAIN" />
-                          <category android:name="android.intent.category.LAUNCHER" />
-                          <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
-                      </intent-filter>
-
-                  </activity>
-              </application>
-          </manifest>
-          XML
-
-          cat <<'KOTLIN' > app/src/main/java/com/streamplay/tv/MainActivity.kt
-          package com.streamplay.tv
-
-          import android.annotation.SuppressLint
-          import android.os.Bundle
-          import android.webkit.WebChromeClient
-          import android.webkit.WebSettings
-          import android.webkit.WebView
-          import android.webkit.WebViewClient
-          import androidx.appcompat.app.AppCompatActivity
-
-          class MainActivity : AppCompatActivity() {
-
-              private lateinit var webView: WebView
-
-              @SuppressLint("SetJavaScriptEnabled")
-              override fun onCreate(savedInstanceState: Bundle?) {
-                  super.onCreate(savedInstanceState)
-
-                  webView = WebView(this)
-                  setContentView(webView)
-
-                  webView.settings.apply {
-                      javaScriptEnabled = true
-                      domStorageEnabled = true
-                      databaseEnabled = true
-                      allowFileAccess = true
-                      allowContentAccess = true
-                      mediaPlaybackRequiresUserGesture = false
-                      mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-                      useWideViewPort = true
-                      loadWithOverviewMode = true
-                  }
-
-                  webView.webViewClient = WebViewClient()
-                  webView.webChromeClient = WebChromeClient()
-
-                  webView.loadUrl(
-                      "file:///android_asset/streamplay-ui.html"
-                  )
-              }
-
-              @Deprecated("Deprecated in Android API 33")
-              override fun onBackPressed() {
-                  if (::webView.isInitialized && webView.canGoBack()) {
-                      webView.goBack()
-                  } else {
-                      super.onBackPressed()
-                  }
-              }
-          }
-          KOTLIN
-
-      - name: Set up Gradle
+      - name: Set up Gradle 8.7
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
 
-      - name: Enable AndroidX
+      - name: Find and prepare StreamPlay project
         shell: bash
         run: |
-          printf 'android.useAndroidX=true\nandroid.enableJetifier=true\n' > gradle.properties
+          set -euo pipefail
+
+          if [[ -f settings.gradle && -f app/build.gradle ]]; then
+            echo "Project found at repository root"
+            exit 0
+          fi
+
+          ZIP_FOUND=""
+          while IFS= read -r -d '' candidate; do
+            listing="$(unzip -Z1 "$candidate" 2>/dev/null || true)"
+            if grep -Eq '(^|/)settings\.gradle$' <<< "$listing" &&
+               grep -Eq '(^|/)app/build\.gradle$' <<< "$listing"; then
+              ZIP_FOUND="$candidate"
+              break
+            fi
+          done < <(find . -maxdepth 4 -type f -iname '*.zip' -print0)
+
+          if [[ -z "$ZIP_FOUND" ]]; then
+            echo "::error::StreamPlay Android project ZIP not found"
+            exit 1
+          fi
+
+          mkdir -p "$RUNNER_TEMP/streamplay-project"
+          unzip -q "$ZIP_FOUND" -d "$RUNNER_TEMP/streamplay-project"
+
+          PROJECT_DIR=""
+          while IFS= read -r -d '' file; do
+            dir="$(dirname "$file")"
+            if [[ -f "$dir/app/build.gradle" ]]; then
+              PROJECT_DIR="$dir"
+              break
+            fi
+          done < <(find "$RUNNER_TEMP/streamplay-project" -name settings.gradle -print0)
+
+          if [[ -z "$PROJECT_DIR" ]]; then
+            echo "::error::Invalid Android project ZIP"
+            exit 1
+          fi
+
+          cp -a "$PROJECT_DIR/." "$GITHUB_WORKSPACE/"
 
       - name: Build Debug APK
         run: gradle --no-daemon --stacktrace assembleDebug
 
-      - name: Upload APK Artifact
+      - name: Verify APK
+        run: test -s app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: StreamPlay-Debug-APK
+          name: StreamPlay-AndroidTV-Debug-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
