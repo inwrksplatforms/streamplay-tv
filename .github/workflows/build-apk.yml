@@ -1,4 +1,5 @@
 
+
 name: StreamPlay Android TV APK
 
 on:
@@ -12,6 +13,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -34,42 +36,77 @@ jobs:
 
           if [[ -f settings.gradle && -f app/build.gradle ]]; then
             echo "Project found at repository root"
-            exit 0
-          fi
+          else
+            ZIP_FOUND=""
 
-          ZIP_FOUND=""
-          while IFS= read -r -d '' candidate; do
-            listing="$(unzip -Z1 "$candidate" 2>/dev/null || true)"
-            if grep -Eq '(^|/)settings\.gradle$' <<< "$listing" &&
-               grep -Eq '(^|/)app/build\.gradle$' <<< "$listing"; then
-              ZIP_FOUND="$candidate"
-              break
+            while IFS= read -r -d '' candidate; do
+              listing="$(unzip -Z1 "$candidate" 2>/dev/null || true)"
+
+              if grep -Eq '(^|/)settings\.gradle$' <<< "$listing" &&
+                 grep -Eq '(^|/)app/build\.gradle$' <<< "$listing"; then
+                ZIP_FOUND="$candidate"
+                break
+              fi
+            done < <(find . -maxdepth 4 -type f -iname '*.zip' -print0)
+
+            if [[ -z "$ZIP_FOUND" ]]; then
+              echo "::error::StreamPlay Android project ZIP not found"
+              exit 1
             fi
-          done < <(find . -maxdepth 4 -type f -iname '*.zip' -print0)
 
-          if [[ -z "$ZIP_FOUND" ]]; then
-            echo "::error::StreamPlay Android project ZIP not found"
-            exit 1
-          fi
+            mkdir -p "$RUNNER_TEMP/streamplay-project"
+            unzip -q "$ZIP_FOUND" -d "$RUNNER_TEMP/streamplay-project"
 
-          mkdir -p "$RUNNER_TEMP/streamplay-project"
-          unzip -q "$ZIP_FOUND" -d "$RUNNER_TEMP/streamplay-project"
+            PROJECT_DIR=""
 
-          PROJECT_DIR=""
-          while IFS= read -r -d '' file; do
-            dir="$(dirname "$file")"
-            if [[ -f "$dir/app/build.gradle" ]]; then
-              PROJECT_DIR="$dir"
-              break
+            while IFS= read -r -d '' file; do
+              dir="$(dirname "$file")"
+
+              if [[ -f "$dir/app/build.gradle" ]]; then
+                PROJECT_DIR="$dir"
+                break
+              fi
+            done < <(find "$RUNNER_TEMP/streamplay-project" -name settings.gradle -print0)
+
+            if [[ -z "$PROJECT_DIR" ]]; then
+              echo "::error::Invalid Android project ZIP"
+              exit 1
             fi
-          done < <(find "$RUNNER_TEMP/streamplay-project" -name settings.gradle -print0)
 
-          if [[ -z "$PROJECT_DIR" ]]; then
-            echo "::error::Invalid Android project ZIP"
-            exit 1
+            cp -a "$PROJECT_DIR/." "$GITHUB_WORKSPACE/"
           fi
 
-          cp -a "$PROJECT_DIR/." "$GITHUB_WORKSPACE/"
+          test -f settings.gradle
+          test -f app/build.gradle
+
+      - name: Fix Maven repository resolution
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          python3 - <<'PY'
+          from pathlib import Path
+
+          p = Path("settings.gradle")
+          s = p.read_text()
+
+          mirror = "maven { url 'https://maven-central.storage-download.googleapis.com/maven2' }"
+
+          s = s.replace(
+              "repositories { google(); mavenCentral(); gradlePluginPortal() }",
+              f"repositories {{ google(); {mirror}; mavenCentral(); gradlePluginPortal() }}"
+          )
+
+          s = s.replace(
+              "repositories { google(); mavenCentral() }",
+              f"repositories {{ google(); {mirror}; mavenCentral() }}"
+          )
+
+          p.write_text(s)
+          print("Maven Central mirror configured.")
+          PY
+
+          cat settings.gradle
 
       - name: Build Debug APK
         run: gradle --no-daemon --stacktrace assembleDebug
