@@ -1,0 +1,804 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>streamplay — Android TV Guide</title>
+  <style>
+    :root {
+      --bg: #070913;
+      --panel: #0e1326;
+      --panel-2: #151c36;
+      --border: rgba(255, 255, 255, 0.12);
+      --text: #f3f6ff;
+      --muted: #9aa6c7;
+      --accent: #38bdf8;
+      --accent-2: #6366f1;
+      --gold: #fbbf24;
+      --danger: #ef4444;
+      --focus: #ffffff;
+    }
+
+    * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      overflow: hidden;
+    }
+
+    .app {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      height: 100%;
+      background: radial-gradient(circle at 80% 10%, rgba(56, 189, 248, 0.12), transparent 45%), var(--bg);
+    }
+
+    /* Static Top Bar */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 18px;
+      height: 58px;
+      background: rgba(7, 9, 19, 0.92);
+      border-bottom: 1px solid var(--border);
+      z-index: 20;
+      flex-shrink: 0;
+    }
+
+    .brand {
+      font-size: 22px;
+      font-weight: 900;
+      letter-spacing: -0.5px;
+      text-transform: lowercase;
+      color: #fff;
+    }
+    .brand span { color: var(--accent); }
+
+    .nav-tabs {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .tab-btn {
+      background: var(--panel);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 6px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      outline: none;
+    }
+
+    .tab-btn.active {
+      background: var(--accent);
+      color: #050811;
+      border-color: var(--accent);
+    }
+
+    .tab-btn:focus-visible,
+    .action-btn:focus-visible,
+    .ch-logo:focus-visible,
+    .epg-cell:focus-visible,
+    .vod-card:focus-visible {
+      outline: 3px solid var(--focus);
+      outline-offset: 2px;
+    }
+
+    .clock {
+      font-size: 13px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    /* Views */
+    .view {
+      display: none;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
+    .view.active { display: flex; flex-direction: column; }
+
+    /* TV Guide Layout: Mini-Player (top) + 5-row EPG (bottom) */
+    .tv-layout {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      min-height: 0;
+    }
+
+    .mini-stage {
+      display: grid;
+      grid-template-columns: 1.35fr 1fr;
+      gap: 14px;
+      padding: 12px 18px;
+      height: 40%;
+      min-height: 190px;
+      border-bottom: 1px solid var(--border);
+      background: linear-gradient(180deg, rgba(21, 28, 54, 0.55), rgba(7, 9, 19, 0.9));
+      flex-shrink: 0;
+    }
+
+    .mini-player-box {
+      position: relative;
+      border-radius: 12px;
+      overflow: hidden;
+      background: #000;
+      border: 1px solid var(--border);
+      cursor: pointer;
+    }
+
+    .mini-player-box video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .mini-badge {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      background: rgba(7, 9, 19, 0.85);
+      border: 1px solid var(--border);
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--accent);
+    }
+
+    .mini-meta {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 6px 2px;
+    }
+
+    .mini-title { font-size: 20px; font-weight: 800; margin: 0 0 4px; }
+    .mini-sub { font-size: 13px; color: var(--muted); margin: 0 0 10px; }
+    .mini-controls { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    .action-btn {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .action-btn.primary { background: var(--accent); color: #050811; border-color: var(--accent); }
+
+    /* 5-Row EPG Grid */
+    .epg-wrap {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      padding: 8px 18px 12px;
+      gap: 6px;
+    }
+
+    .epg-hint {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .epg-rows {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-height: 0;
+    }
+
+    .epg-row {
+      display: grid;
+      grid-template-columns: 150px 1fr;
+      gap: 8px;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .ch-logo {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 10px;
+      border-radius: 10px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      cursor: pointer;
+      text-align: left;
+      color: var(--text);
+      font-weight: 700;
+      font-size: 13px;
+    }
+    .ch-logo.active { border-color: var(--accent); background: rgba(56, 189, 248, 0.14); }
+
+    .ch-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      background: var(--panel-2);
+      color: var(--accent);
+      font-size: 11px;
+      font-weight: 900;
+      flex-shrink: 0;
+    }
+
+    .epg-slots {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+
+    .epg-cell {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 0 12px;
+      border-radius: 10px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      color: var(--text);
+      text-align: left;
+      cursor: pointer;
+      overflow: hidden;
+    }
+    .epg-cell.live { border-color: rgba(56, 189, 248, 0.55); }
+    .epg-cell .prog { font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .epg-cell .time { font-size: 11px; color: var(--muted); }
+
+    /* Movies & Series */
+    .grid-view {
+      padding: 16px 18px;
+      overflow-y: auto;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+      gap: 14px;
+    }
+
+    .vod-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+      cursor: pointer;
+      text-align: left;
+      color: var(--text);
+    }
+    .vod-card .tag { font-size: 11px; color: var(--accent); font-weight: 700; }
+    .vod-card .title { font-size: 15px; font-weight: 800; }
+    .vod-card .resume { font-size: 12px; color: var(--muted); }
+
+    /* Settings */
+    .settings-view {
+      padding: 18px;
+      overflow-y: auto;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 14px;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .card h3 { margin: 0; font-size: 15px; }
+    .card label { font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
+    .card input, .card select {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 13px;
+    }
+
+    /* Full-Screen Player OSD */
+    .osd {
+      position: fixed;
+      inset: 0;
+      background: #000;
+      z-index: 50;
+      display: none;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .osd.open { display: flex; }
+
+    .osd video {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      background: #000;
+    }
+
+    .osd-bar {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 14px 20px;
+      background: linear-gradient(180deg, rgba(0, 0, 0, 0.85), transparent);
+    }
+
+    .osd-bottom {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      padding: 18px 20px;
+      background: linear-gradient(0deg, rgba(0, 0, 0, 0.9), transparent);
+      flex-wrap: wrap;
+    }
+
+    .star-btn.fav { color: var(--gold); border-color: var(--gold); }
+    .toast {
+      position: fixed;
+      bottom: 18px;
+      right: 18px;
+      background: var(--panel-2);
+      border: 1px solid var(--accent);
+      color: var(--text);
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 700;
+      z-index: 80;
+      opacity: 0;
+      transform: translateY(8px);
+      transition: 0.2s ease;
+      pointer-events: none;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">stream<span>play</span></div>
+      <nav class="nav-tabs" aria-label="Primary navigation">
+        <button class="tab-btn active" data-tab="tv">TV Guide</button>
+        <button class="tab-btn" data-tab="movies">Movies</button>
+        <button class="tab-btn" data-tab="series">Series</button>
+        <button class="tab-btn" data-tab="favorites">Favorites</button>
+        <button class="tab-btn" data-tab="settings">Settings</button>
+      </nav>
+      <div class="clock" id="clock">--:--</div>
+    </header>
+
+    <!-- TV Guide View -->
+    <section class="view active" id="view-tv">
+      <div class="tv-layout">
+        <div class="mini-stage">
+          <div class="mini-player-box" id="miniPlayerBox" title="Tap to open full-screen OSD">
+            <video id="miniVideo" playsinline muted autoplay></video>
+            <div class="mini-badge" id="miniBadge">MINI PLAYER</div>
+          </div>
+          <div class="mini-meta">
+            <div>
+              <h2 class="mini-title" id="miniTitle">Select a channel</h2>
+              <p class="mini-sub" id="miniSub">Single-tap EPG for mini-player · Double-tap EPG or tap logo for full-screen OSD</p>
+            </div>
+            <div class="mini-controls">
+              <button class="action-btn" id="chUpBtn">Channel ▲</button>
+              <button class="action-btn" id="chDownBtn">Channel ▼</button>
+              <button class="action-btn primary" id="openOsdBtn">Full-Screen OSD</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="epg-wrap">
+          <div class="epg-hint">
+            <span>5-Row EPG Guide (D-Pad / Scrollable)</span>
+            <span id="epgStatus">Showing 5 channels</span>
+          </div>
+          <div class="epg-rows" id="epgRows"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Movies View -->
+    <section class="view" id="view-movies">
+      <div class="grid-view" id="moviesGrid"></div>
+    </section>
+
+    <!-- Series View -->
+    <section class="view" id="view-series">
+      <div class="grid-view" id="seriesGrid"></div>
+    </section>
+
+    <!-- Favorites View -->
+    <section class="view" id="view-favorites">
+      <div class="grid-view" id="favoritesGrid"></div>
+    </section>
+
+    <!-- Settings View -->
+    <section class="view" id="view-settings">
+      <div class="settings-view">
+        <div class="card">
+          <h3>M3U / M3U8 Playlist</h3>
+          <label>Playlist URL
+            <input type="url" id="m3uUrl" placeholder="https://example.com/playlist.m3u8" />
+          </label>
+          <button class="action-btn primary" id="saveM3uBtn">Save M3U</button>
+        </div>
+
+        <div class="card">
+          <h3>Xtream Codes</h3>
+          <label>Host URL <input type="url" id="xtHost" placeholder="http://panel.example.com:8080" /></label>
+          <label>Username <input type="text" id="xtUser" placeholder="username" /></label>
+          <label>Password <input type="password" id="xtPass" placeholder="password" /></label>
+          <button class="action-btn primary" id="saveXtBtn">Save Xtream</button>
+        </div>
+
+        <div class="card">
+          <h3>Stalker Portal (MAG)</h3>
+          <label>Portal URL <input type="url" id="magUrl" placeholder="http://mag.example.com/c/" /></label>
+          <label>STB Model
+            <select id="magModel">
+              <option value="MAG270" selected>MAG270</option>
+              <option value="MAG254">MAG254</option>
+              <option value="MAG322">MAG322</option>
+            </select>
+          </label>
+          <label>MAC Address
+            <input type="text" id="magMac" value="" placeholder="Leave empty or enter 00:1A:79:..." />
+          </label>
+          <button class="action-btn primary" id="saveMagBtn">Save Stalker MAG</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Full-Screen OSD -->
+  <div class="osd" id="osd">
+    <video id="osdVideo" playsinline controls></video>
+    <div class="osd-bar">
+      <div>
+        <div id="osdTitle" style="font-size:18px;font-weight:800;">Playing</div>
+        <div id="osdMeta" style="font-size:12px;color:var(--muted);">Live TV</div>
+      </div>
+      <button class="action-btn" id="closeOsdBtn">Close (Esc / Back)</button>
+    </div>
+    <div class="osd-bottom">
+      <button class="action-btn" id="seekBackBtn">-10s</button>
+      <button class="action-btn primary" id="playPauseBtn">Play / Pause</button>
+      <button class="action-btn" id="seekFwdBtn">+10s</button>
+      <button class="action-btn star-btn" id="starFavBtn">★ Favorite</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const SAMPLE_STREAM = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4";
+
+    const CHANNELS = [
+      { id: "ch-1", num: "1", name: "Stream News HD", stream: SAMPLE_STREAM, epg: ["Morning Brief", "Market Watch", "Global Desk"] },
+      { id: "ch-2", num: "2", name: "Cinema Vault", stream: SAMPLE_STREAM, epg: ["Action Classics", "Sci-Fi Matinee", "Prime Feature"] },
+      { id: "ch-3", num: "3", name: "Arena Sports", stream: SAMPLE_STREAM, epg: ["Match Highlights", "Live Replay", "Post-Game Show"] },
+      { id: "ch-4", num: "4", name: "Discovery Edge", stream: SAMPLE_STREAM, epg: ["Deep Ocean", "Space Frontier", "Wild Tech"] },
+      { id: "ch-5", num: "5", name: "Kids Orbit", stream: SAMPLE_STREAM, epg: ["Toon Squad", "Puzzle Lab", "Bedtime Tales"] },
+      { id: "ch-6", num: "6", name: "Music Pulse", stream: SAMPLE_STREAM, epg: ["Synth Wave", "Indie Mix", "Late Lounge"] }
+    ];
+
+    const MOVIES = [
+      { id: "mov-1", title: "Neon Horizon", year: "2026", stream: SAMPLE_STREAM },
+      { id: "mov-2", title: "Last Signal", year: "2025", stream: SAMPLE_STREAM },
+      { id: "mov-3", title: "Desert Relay", year: "2024", stream: SAMPLE_STREAM }
+    ];
+
+    const SERIES = [
+      { id: "ser-1", title: "Grid Runners", episodes: ["S01E01 Pilot", "S01E02 Signal", "S01E03 Breach"], stream: SAMPLE_STREAM },
+      { id: "ser-2", title: "Orbital 9", episodes: ["S01E01 Dock", "S01E02 Drift"], stream: SAMPLE_STREAM }
+    ];
+
+    const state = {
+      offset: 0,
+      activeChannelId: CHANNELS[0].id,
+      currentItem: null,
+      favorites: JSON.parse(localStorage.getItem("streamplay_favs") || "[]"),
+      resume: JSON.parse(localStorage.getItem("streamplay_resume") || "{}"),
+      config: JSON.parse(localStorage.getItem("streamplay_cfg") || '{"magModel":"MAG270","magMac":""}')
+    };
+
+    const $ = (s) => document.querySelector(s);
+    const toastEl = $("#toast");
+    let toastTimer;
+
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2000);
+    }
+
+    function saveState() {
+      localStorage.setItem("streamplay_favs", JSON.stringify(state.favorites));
+      localStorage.setItem("streamplay_resume", JSON.stringify(state.resume));
+      localStorage.setItem("streamplay_cfg", JSON.stringify(state.config));
+    }
+
+    // Clock
+    function updateClock() {
+      const d = new Date();
+      $("#clock").textContent = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    }
+    setInterval(updateClock, 1000);
+    updateClock();
+
+    // Tabs
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
+        btn.classList.add("active");
+        $(`#view-${btn.dataset.tab}`).classList.add("active");
+        if (btn.dataset.tab === "favorites") renderFavorites();
+      });
+    });
+
+    function playInMini(ch, progLabel) {
+      state.activeChannelId = ch.id;
+      state.currentItem = { id: ch.id, kind: "tv", title: ch.name, sub: progLabel || ch.epg[0], stream: ch.stream };
+      const v = $("#miniVideo");
+      if (v.src !== ch.stream) v.src = ch.stream;
+      v.play().catch(() => {});
+      $("#miniBadge").textContent = `CH ${ch.num} · MINI`;
+      $("#miniTitle").textContent = ch.name;
+      $("#miniSub").textContent = progLabel || ch.epg[0];
+      renderEpg();
+    }
+
+    function openOsd(item) {
+      state.currentItem = item;
+      const v = $("#osdVideo");
+      if (v.src !== item.stream) v.src = item.stream;
+      const savedPos = state.resume[item.id] || 0;
+      v.currentTime = savedPos;
+      v.play().catch(() => {});
+      $("#osdTitle").textContent = item.title;
+      $("#osdMeta").textContent = item.sub || item.kind.toUpperCase();
+      syncStarButton();
+      $("#osd").classList.add("open");
+    }
+
+    function syncStarButton() {
+      if (!state.currentItem) return;
+      const isFav = state.favorites.some((f) => f.id === state.currentItem.id);
+      const btn = $("#starFavBtn");
+      btn.classList.toggle("fav", isFav);
+      btn.textContent = isFav ? "★ Favorited" : "☆ Favorite";
+    }
+
+    function renderEpg() {
+      const container = $("#epgRows");
+      container.innerHTML = "";
+      const visible = [];
+      for (let i = 0; i < 5; i++) {
+        visible.push(CHANNELS[(state.offset + i) % CHANNELS.length]);
+      }
+
+      visible.forEach((ch) => {
+        const row = document.createElement("div");
+        row.className = "epg-row";
+
+        const logoBtn = document.createElement("button");
+        logoBtn.className = `ch-logo ${ch.id === state.activeChannelId ? "active" : ""}`;
+        logoBtn.innerHTML = `<span class="ch-pill">${ch.num}</span><span>${ch.name}</span>`;
+        logoBtn.addEventListener("click", () => {
+          openOsd({ id: ch.id, kind: "tv", title: ch.name, sub: `CH ${ch.num} · Live`, stream: ch.stream });
+        });
+
+        const slots = document.createElement("div");
+        slots.className = "epg-slots";
+        const times = ["Now", "+1h", "+2h"];
+
+        ch.epg.forEach((prog, idx) => {
+          const cell = document.createElement("button");
+          cell.className = `epg-cell ${idx === 0 ? "live" : ""}`;
+          cell.innerHTML = `<span class="prog">${prog}</span><span class="time">${times[idx]}</span>`;
+
+          let tapTimer = null;
+          cell.addEventListener("click", () => {
+            if (tapTimer) {
+              clearTimeout(tapTimer);
+              tapTimer = null;
+              openOsd({ id: ch.id, kind: "tv", title: ch.name, sub: prog, stream: ch.stream });
+            } else {
+              tapTimer = setTimeout(() => {
+                tapTimer = null;
+                playInMini(ch, prog);
+              }, 240);
+            }
+          });
+          slots.appendChild(cell);
+        });
+
+        row.appendChild(logoBtn);
+        row.appendChild(slots);
+        container.appendChild(row);
+      });
+    }
+
+    function renderMovies() {
+      const g = $("#moviesGrid");
+      g.innerHTML = "";
+      MOVIES.forEach((m) => {
+        const sec = Math.floor(state.resume[m.id] || 0);
+        const card = document.createElement("button");
+        card.className = "vod-card";
+        card.innerHTML = `<div><div class="tag">MOVIE · ${m.year}</div><div class="title">${m.title}</div></div><div class="resume">Resume: ${sec}s</div>`;
+        card.addEventListener("click", () => openOsd({ id: m.id, kind: "movie", title: m.title, sub: m.year, stream: m.stream }));
+        g.appendChild(card);
+      });
+    }
+
+    function renderSeries() {
+      const g = $("#seriesGrid");
+      g.innerHTML = "";
+      SERIES.forEach((s) => {
+        s.episodes.forEach((ep, idx) => {
+          const id = `${s.id}-e${idx}`;
+          const sec = Math.floor(state.resume[id] || 0);
+          const card = document.createElement("button");
+          card.className = "vod-card";
+          card.innerHTML = `<div><div class="tag">${s.title}</div><div class="title">${ep}</div></div><div class="resume">Resume: ${sec}s</div>`;
+          card.addEventListener("click", () => openOsd({ id, kind: "series", title: `${s.title} — ${ep}`, sub: "Series", stream: s.stream }));
+          g.appendChild(card);
+        });
+      });
+    }
+
+    function renderFavorites() {
+      const g = $("#favoritesGrid");
+      g.innerHTML = "";
+      if (!state.favorites.length) {
+        g.innerHTML = `<div class="card"><h3>No favorites yet</h3><span style="color:var(--muted);font-size:13px;">Open full-screen OSD and tap ★ Favorite.</span></div>`;
+        return;
+      }
+      state.favorites.forEach((item) => {
+        const card = document.createElement("button");
+        card.className = "vod-card";
+        card.innerHTML = `<div><div class="tag">${item.kind.toUpperCase()}</div><div class="title">${item.title}</div></div><div class="resume">${item.sub || ""}</div>`;
+        card.addEventListener("click", () => openOsd(item));
+        g.appendChild(card);
+      });
+    }
+
+    // Controls
+    $("#chUpBtn").addEventListener("click", () => {
+      state.offset = (state.offset - 1 + CHANNELS.length) % CHANNELS.length;
+      renderEpg();
+    });
+    $("#chDownBtn").addEventListener("click", () => {
+      state.offset = (state.offset + 1) % CHANNELS.length;
+      renderEpg();
+    });
+    $("#miniPlayerBox").addEventListener("click", () => {
+      if (state.currentItem) openOsd(state.currentItem);
+    });
+    $("#openOsdBtn").addEventListener("click", () => {
+      if (state.currentItem) openOsd(state.currentItem);
+    });
+
+    $("#closeOsdBtn").addEventListener("click", () => {
+      const v = $("#osdVideo");
+      if (state.currentItem) state.resume[state.currentItem.id] = v.currentTime || 0;
+      saveState();
+      v.pause();
+      $("#osd").classList.remove("open");
+      renderMovies();
+      renderSeries();
+    });
+
+    $("#seekBackBtn").addEventListener("click", () => {
+      const v = $("#osdVideo");
+      v.currentTime = Math.max(0, v.currentTime - 10);
+    });
+    $("#seekFwdBtn").addEventListener("click", () => {
+      const v = $("#osdVideo");
+      v.currentTime = v.currentTime + 10;
+    });
+    $("#playPauseBtn").addEventListener("click", () => {
+      const v = $("#osdVideo");
+      if (v.paused) v.play().catch(() => {}); else v.pause();
+    });
+
+    $("#starFavBtn").addEventListener("click", () => {
+      if (!state.currentItem) return;
+      const idx = state.favorites.findIndex((f) => f.id === state.currentItem.id);
+      if (idx >= 0) {
+        state.favorites.splice(idx, 1);
+        showToast("Removed from Favorites");
+      } else {
+        state.favorites.push(state.currentItem);
+        showToast("Added to Favorites");
+      }
+      saveState();
+      syncStarButton();
+    });
+
+    // Settings init & save
+    $("#m3uUrl").value = state.config.m3uUrl || "";
+    $("#xtHost").value = state.config.xtHost || "";
+    $("#xtUser").value = state.config.xtUser || "";
+    $("#xtPass").value = state.config.xtPass || "";
+    $("#magUrl").value = state.config.magUrl || "";
+    $("#magModel").value = state.config.magModel || "MAG270";
+    $("#magMac").value = state.config.magMac || "";
+
+    $("#saveM3uBtn").addEventListener("click", () => {
+      state.config.m3uUrl = $("#m3uUrl").value.trim();
+      saveState();
+      showToast("M3U saved");
+    });
+    $("#saveXtBtn").addEventListener("click", () => {
+      state.config.xtHost = $("#xtHost").value.trim();
+      state.config.xtUser = $("#xtUser").value.trim();
+      state.config.xtPass = $("#xtPass").value;
+      saveState();
+      showToast("Xtream saved");
+    });
+    $("#saveMagBtn").addEventListener("click", () => {
+      state.config.magUrl = $("#magUrl").value.trim();
+      state.config.magModel = $("#magModel").value;
+      state.config.magMac = $("#magMac").value.trim();
+      saveState();
+      showToast("Stalker MAG saved");
+    });
+
+    // Basic D-Pad / Keyboard support
+    document.addEventListener("keydown", (e) => {
+      if ($("#osd").classList.contains("open")) {
+        if (e.key === "Escape" || e.key === "Backspace") $("#closeOsdBtn").click();
+        if (e.key === "ArrowLeft") $("#seekBackBtn").click();
+        if (e.key === "ArrowRight") $("#seekFwdBtn").click();
+      }
+    });
+
+    // Boot
+    renderEpg();
+    renderMovies();
+    renderSeries();
+    playInMini(CHANNELS[0], CHANNELS[0].epg[0]);
+  </script>
+</body>
+</html>
