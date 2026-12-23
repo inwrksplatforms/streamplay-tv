@@ -37,7 +37,9 @@ jobs:
           set -euo pipefail
           ZIP="$GITHUB_WORKSPACE/StreamPlay-Native-Project-Kotlin-Fixed.zip"
           if [[ ! -s "$ZIP" ]]; then
-            echo "::error::StreamPlay-Native-Project-Kotlin-Fixed.zip is missing or empty in repository root."
+            echo "::error::StreamPlay-Native-Project-Kotlin-Fixed.zip is missing from repository root."
+            echo "Repository files:"
+            ls -la "$GITHUB_WORKSPACE"
             exit 1
           fi
           TMP="$RUNNER_TEMP/streamplay-project"
@@ -45,13 +47,14 @@ jobs:
           unzip -q "$ZIP" -d "$TMP"
           PROJECT="$(find "$TMP" -type f -path '*/app/build.gradle' -print -quit | xargs -r dirname | xargs -r dirname)"
           if [[ -z "$PROJECT" || ! -f "$PROJECT/settings.gradle" ]]; then
-            echo "::error::ZIP must contain a project folder with settings.gradle and app/build.gradle."
+            echo "::error::ZIP does not contain a valid Android project (settings.gradle and app/build.gradle)."
             exit 1
           fi
           cp -a "$PROJECT/." "$GITHUB_WORKSPACE/"
+          test -f app/src/main/java/com/streamplay/tv/MainActivity.kt
           test -f app/src/main/java/com/streamplay/tv/PlaylistEngine.kt
           test -f app/src/main/assets/streamplay-ui.html
-          echo "Android project extracted from: $ZIP"
+          echo "Extracted project: $PROJECT"
 
       - name: Configure Android SDK
         shell: bash
@@ -63,7 +66,6 @@ jobs:
             exit 1
           fi
           printf 'sdk.dir=%s\n' "$SDK" > local.properties
-          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
 
       - name: Build Debug APK
         run: gradle --no-daemon --stacktrace :app:assembleDebug
