@@ -96,10 +96,12 @@ jobs:
             exit 1
           fi
           cp -a "$PROJECT/." "$GITHUB_WORKSPACE/"
+          test -s settings.gradle -o -s settings.gradle.kts
+          test -s app/build.gradle -o -s app/build.gradle.kts
           test -s app/src/main/assets/streamplay-ui.html
           test -s app/src/main/AndroidManifest.xml
           test -s app/src/main/java/com/streamplay/tv/MainActivity.kt
-          printf 'sdk.dir=%s\n' "$ANDROID_HOME" > "$GITHUB_WORKSPACE/local.properties" 
+          printf 'sdk.dir=%s\n' "$ANDROID_HOME" > "$GITHUB_WORKSPACE/local.properties"
 
       - name: Build Debug APK
         run: gradle --no-daemon --stacktrace :app:assembleDebug
