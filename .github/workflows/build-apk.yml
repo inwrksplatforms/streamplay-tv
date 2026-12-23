@@ -1,0 +1,94 @@
+
+name: Build StreamPlay Debug APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'StreamPlay-Native-Engine-Bridge-Fix.zip'
+      - '.github/workflows/build-apk.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build StreamPlay APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout StreamPlay repository
+        uses: actions/checkout@v5
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Extract StreamPlay Android project ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          ZIP="$GITHUB_WORKSPACE/StreamPlay-Native-Engine-Bridge-Fix.zip"
+
+          if [[ ! -s "$ZIP" ]]; then
+            echo "::error::Project ZIP missing"
+            exit 1
+          fi
+
+          TMP="$RUNNER_TEMP/streamplay-project"
+          mkdir -p "$TMP"
+          unzip -q "$ZIP" -d "$TMP"
+
+          PROJECT="$(find "$TMP" -type f -path '*/app/build.gradle' -print -quit | xargs -r dirname | xargs -r dirname)"
+
+          if [[ -z "$PROJECT" || ! -f "$PROJECT/settings.gradle" ]]; then
+            echo "::error::Invalid Android project ZIP"
+            exit 1
+          fi
+
+          cp -a "$PROJECT/." "$GITHUB_WORKSPACE/"
+
+          test -f app/src/main/java/com/streamplay/tv/PlaylistEngine.kt
+          test -f app/src/main/assets/streamplay-ui.html
+
+      - name: Configure Android SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+
+          if [[ -z "$SDK" || ! -d "$SDK" ]]; then
+            echo "::error::Android SDK not found"
+            exit 1
+          fi
+
+          printf 'sdk.dir=%s\n' "$SDK" > local.properties
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+
+      - name: Build Debug APK
+        run: gradle --no-daemon --stacktrace :app:assembleDebug
+
+      - name: Verify APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          ls -lh "$APK"
+
+      - name: Upload StreamPlay Android TV APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: StreamPlay-AndroidTV-Debug-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
