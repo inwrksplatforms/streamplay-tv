@@ -1,10 +1,9 @@
-name: Build StreamPlay Debug APK
+name: StreamPlay Android TV APK Builder
 
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
+    branches: [main]
     paths:
       - 'StreamPlay-Native-Project-Kotlin-Fixed.zip'
       - '.github/workflows/build-apk.yml'
@@ -12,9 +11,13 @@ on:
 permissions:
   contents: read
 
+env:
+  ANDROID_HOME: /usr/local/lib/android/sdk
+  ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+
 jobs:
   build:
-    name: Build StreamPlay APK
+    name: Build StreamPlay Android TV APK
     runs-on: ubuntu-latest
     steps:
       - name: Checkout StreamPlay repository
@@ -31,41 +34,38 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Extract StreamPlay Android project ZIP
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$SDKMANAGER" ]]; then
+            SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)"
+          fi
+          test -x "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Extract StreamPlay project ZIP
         shell: bash
         run: |
           set -euo pipefail
           ZIP="$GITHUB_WORKSPACE/StreamPlay-Native-Project-Kotlin-Fixed.zip"
           if [[ ! -s "$ZIP" ]]; then
-            echo "::error::StreamPlay-Native-Project-Kotlin-Fixed.zip is missing from repository root."
-            echo "Repository files:"
-            ls -la "$GITHUB_WORKSPACE"
+            echo "::error::Missing StreamPlay-Native-Project-Kotlin-Fixed.zip in repository root."
             exit 1
           fi
           TMP="$RUNNER_TEMP/streamplay-project"
           mkdir -p "$TMP"
           unzip -q "$ZIP" -d "$TMP"
-          PROJECT="$(find "$TMP" -type f -path '*/app/build.gradle' -print -quit | xargs -r dirname | xargs -r dirname)"
-          if [[ -z "$PROJECT" || ! -f "$PROJECT/settings.gradle" ]]; then
-            echo "::error::ZIP does not contain a valid Android project (settings.gradle and app/build.gradle)."
+          PROJECT="$TMP/StreamPlay-Native-Project"
+          if [[ ! -f "$PROJECT/settings.gradle" || ! -f "$PROJECT/app/build.gradle" ]]; then
+            echo "::error::ZIP does not contain a valid StreamPlay Android project."
+            find "$TMP" -maxdepth 4 -type f | head -80
             exit 1
           fi
           cp -a "$PROJECT/." "$GITHUB_WORKSPACE/"
-          test -f app/src/main/java/com/streamplay/tv/MainActivity.kt
-          test -f app/src/main/java/com/streamplay/tv/PlaylistEngine.kt
-          test -f app/src/main/assets/streamplay-ui.html
-          echo "Extracted project: $PROJECT"
-
-      - name: Configure Android SDK
-        shell: bash
-        run: |
-          set -euo pipefail
-          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
-          if [[ -z "$SDK" || ! -d "$SDK" ]]; then
-            echo "::error::Android SDK was not found on the GitHub runner."
-            exit 1
-          fi
-          printf 'sdk.dir=%s\n' "$SDK" > local.properties
+          printf 'sdk.dir=%s\n' "$ANDROID_HOME" > "$GITHUB_WORKSPACE/local.properties"
 
       - name: Build Debug APK
         run: gradle --no-daemon --stacktrace :app:assembleDebug
