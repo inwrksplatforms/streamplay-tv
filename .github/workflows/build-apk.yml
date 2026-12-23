@@ -1,4 +1,3 @@
-
 name: Build StreamPlay Debug APK
 
 on:
@@ -7,7 +6,7 @@ on:
     branches:
       - main
     paths:
-      - 'StreamPlay-Native-Engine-Bridge-Fix.zip'
+      - 'StreamPlay-Native-Project-Kotlin-Fixed.zip'
       - '.github/workflows/build-apk.yml'
 
 permissions:
@@ -17,7 +16,6 @@ jobs:
   build:
     name: Build StreamPlay APK
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout StreamPlay repository
         uses: actions/checkout@v5
@@ -37,40 +35,33 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ZIP="$GITHUB_WORKSPACE/StreamPlay-Native-Engine-Bridge-Fix.zip"
-
+          ZIP="$GITHUB_WORKSPACE/StreamPlay-Native-Project-Kotlin-Fixed.zip"
           if [[ ! -s "$ZIP" ]]; then
-            echo "::error::Project ZIP missing"
+            echo "::error::StreamPlay-Native-Project-Kotlin-Fixed.zip is missing or empty in repository root."
             exit 1
           fi
-
           TMP="$RUNNER_TEMP/streamplay-project"
           mkdir -p "$TMP"
           unzip -q "$ZIP" -d "$TMP"
-
           PROJECT="$(find "$TMP" -type f -path '*/app/build.gradle' -print -quit | xargs -r dirname | xargs -r dirname)"
-
           if [[ -z "$PROJECT" || ! -f "$PROJECT/settings.gradle" ]]; then
-            echo "::error::Invalid Android project ZIP"
+            echo "::error::ZIP must contain a project folder with settings.gradle and app/build.gradle."
             exit 1
           fi
-
           cp -a "$PROJECT/." "$GITHUB_WORKSPACE/"
-
           test -f app/src/main/java/com/streamplay/tv/PlaylistEngine.kt
           test -f app/src/main/assets/streamplay-ui.html
+          echo "Android project extracted from: $ZIP"
 
       - name: Configure Android SDK
         shell: bash
         run: |
           set -euo pipefail
           SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
-
           if [[ -z "$SDK" || ! -d "$SDK" ]]; then
-            echo "::error::Android SDK not found"
+            echo "::error::Android SDK was not found on the GitHub runner."
             exit 1
           fi
-
           printf 'sdk.dir=%s\n' "$SDK" > local.properties
           echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
 
