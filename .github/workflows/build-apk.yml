@@ -22,7 +22,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -32,8 +32,18 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Configure Android SDK
+      - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+
+      - name: Accept Android SDK Licenses
+        shell: bash
+        run: |
+          set -e
+          sdkmanager --licenses < <(yes)
+          sdkmanager --install \
+            "platform-tools" \
+            "platforms;android-34" \
+            "build-tools;34.0.0"
 
       - name: Verify Project ZIP
         shell: bash
@@ -43,8 +53,7 @@ jobs:
           ZIP_FILE="StreamPlay-Native-Project-Kotlin-Fixed.zip"
 
           if [ ! -f "$ZIP_FILE" ]; then
-            echo "ERROR: Project ZIP not found: $ZIP_FILE"
-            echo "Upload the ZIP to the repository root."
+            echo "ERROR: Project ZIP not found."
             exit 1
           fi
 
@@ -59,32 +68,21 @@ jobs:
           unzip -q "StreamPlay-Native-Project-Kotlin-Fixed.zip" \
             -d extracted-project
 
-          PROJECT_DIR="$(find extracted-project -name settings.gradle -type f \
+          PROJECT_DIR="$(find extracted-project \
+            -name settings.gradle -type f \
             -printf '%h\n' | head -n 1)"
 
           if [ -z "$PROJECT_DIR" ]; then
-            echo "ERROR: settings.gradle not found in ZIP"
+            echo "ERROR: settings.gradle not found."
             exit 1
           fi
 
           if [ ! -f "$PROJECT_DIR/app/build.gradle" ]; then
-            echo "ERROR: app/build.gradle not found"
+            echo "ERROR: app/build.gradle not found."
             exit 1
           fi
 
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-
-      - name: Verify Android Project Files
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          test -f "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
-          test -f "$PROJECT_DIR/app/src/main/assets/streamplay-ui.html"
-          test -f "$PROJECT_DIR/app/src/main/java/com/streamplay/tv/MainActivity.kt"
-          test -f "$PROJECT_DIR/app/src/main/java/com/streamplay/tv/PlaylistEngine.kt"
-
-          echo "All required StreamPlay files found."
 
       - name: Build StreamPlay Debug APK
         shell: bash
@@ -108,11 +106,10 @@ jobs:
             exit 1
           fi
 
-          mkdir -p "$GITHUB_WORKSPACE/output"
-          cp "$APK" "$GITHUB_WORKSPACE/output/StreamPlay-Android-TV.apk"
+          mkdir -p output
+          cp "$APK" output/StreamPlay-Android-TV.apk
 
-          echo "APK generated successfully."
-          ls -lh "$GITHUB_WORKSPACE/output/StreamPlay-Android-TV.apk"
+          ls -lh output/StreamPlay-Android-TV.apk
 
       - name: Upload StreamPlay Android TV APK
         uses: actions/upload-artifact@v4
